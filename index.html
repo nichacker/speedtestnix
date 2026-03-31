@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XPeng Booster SpeedTest</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,'Noto Sans',sans-serif}
+body{background:#0f1116;color:#fff;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:20px}
+
+.xpeng-logo {
+  width: 80px;
+  height: 80px;
+  margin-bottom: 10px;
+  display: none;
+}
+
+.header{margin:20px 0;text-align:center}
+.header h1{font-size:32px;font-weight:700;color:#e0e0e0;display:none}
+.header p{color:#1a88e8;margin-top:6px;font-weight:bold;font-size:18px;display:none}
+
+.main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;max-width:900px;width:100%}
+
+.gauge-container{position:relative;width:320px;height:320px;margin:20px 0}
+.gauge{
+  width:100%;height:100%;border-radius:50%;
+  background:conic-gradient(#1a88e8 0%,#1a88e8 var(--progress,0%),#1e2430 0%);
+  display:flex;align-items:center;justify-content:center;
+  transition: background 0.3s;
+}
+.gauge.red {
+  background:conic-gradient(#ff0000 0%,#ff0000 var(--progress,0%),#1e2430 0%);
+}
+.gauge-inner{width:260px;height:260px;border-radius:50%;background:#0f1116;display:flex;align-items:center;justify-content:center;flex-direction:column}
+.speed{font-size:48px;font-weight:700;color:#fff}
+.unit{font-size:20px;color:#8a94a3}
+.status{font-size:16px;color:#1a88e8;margin-top:10px}
+
+.start-btn{background:#1a88e8;color:white;border:none;border-radius:12px;padding:16px 42px;font-size:18px;font-weight:600;cursor:pointer;margin:20px 0;transition:background .2s}
+.start-btn:hover{background:#1570ce}
+.start-btn:disabled{background:#444;cursor:not-allowed}
+.start-btn.running{background:#ff3030}
+
+.stats{display:grid;grid-template-columns:repeat(2,minmax(140px,1fr));gap:16px;margin-top:20px;width:100%;max-width:500px}
+.stat-card{background:#1e2430;border-radius:12px;padding:20px;text-align:center}
+.stat-card h3{font-size:14px;color:#8a94a3;margin-bottom:8px}
+.stat-card .value{font-size:24px;font-weight:700;color:#fff}
+
+.info{margin-top:40px;color:#777;font-size:13px;text-align:center;line-height:1.6}
+.ip{color:#1a88e8}
+</style>
+</head>
+
+<body>
+<div class="header">
+  <img class="xpeng-logo" id="logo" src="https://i.imgur.com/8ZtQV4f.png" alt="XPeng Logo">
+  <h1 id="title">XPeng Booster</h1>
+  <p id="subtitle">High Speed Network Test</p>
+</div>
+
+<div class="main">
+  <div class="gauge-container">
+    <div class="gauge" style="--progress:0%">
+      <div class="gauge-inner">
+        <div class="speed" id="speed">0</div>
+        <div class="unit" id="unit">Mbps</div>
+        <div class="status" id="status">READY</div>
+      </div>
+    </div>
+  </div>
+
+  <button class="start-btn" id="startStopBtn">BEGIN TEST</button>
+
+  <div class="stats">
+    <div class="stat-card">
+      <h3>PING</h3>
+      <div class="value" id="ping">-</div>
+    </div>
+    <div class="stat-card">
+      <h3>JITTER</h3>
+      <div class="value" id="jitter">-</div>
+    </div>
+    <div class="stat-card">
+      <h3>DOWNLOAD</h3>
+      <div class="value" id="download">-</div>
+    </div>
+    <div class="stat-card">
+      <h3>UPLOAD</h3>
+      <div class="value" id="upload">-</div>
+    </div>
+  </div>
+</div>
+
+<div class="info">
+  <div>Your IP: <span class="ip" id="ip">Loading...</span></div>
+  <br>Server: SuperNix Network
+</div>
+
+<script src="speedtest.js"></script>
+<script src="speedtest_worker.js"></script>
+<script>
+const btn = document.getElementById('startStopBtn')
+const speed = document.getElementById('speed')
+const gauge = document.querySelector('.gauge')
+const status = document.getElementById('status')
+const pingEl = document.getElementById('ping')
+const jitterEl = document.getElementById('jitter')
+const downEl = document.getElementById('download')
+const upEl = document.getElementById('upload')
+const logo = document.getElementById('logo')
+const title = document.getElementById('title')
+const subtitle = document.getElementById('subtitle')
+const ipDisplay = document.getElementById('ip')
+
+const st = new Speedtest();
+st.setParameter("telemetry_level", "basic");
+
+fetch('https://api.ipify.org?format=json').then(r=>r.json()).then(d=>{
+  ipDisplay.textContent = d.ip
+})
+
+btn.onclick = function(){
+  if (st.getState() === 3) {
+    st.abort();
+    resetUI();
+    return;
+  }
+
+  btn.classList.add('running');
+  btn.textContent = 'ABORT';
+  btn.disabled = true;
+  logo.style.display = 'none';
+  title.style.display = 'none';
+  subtitle.style.display = 'none';
+  status.textContent = 'TESTING...';
+
+  st.onupdate = function(res){
+    let s = res.dlStatus || res.ulStatus || 0;
+    speed.textContent = s.toFixed(0);
+    gauge.style.setProperty('--progress', Math.min(s/1000*100,100)+'%');
+    
+    if(s >= 300) gauge.classList.add('red');
+    else gauge.classList.remove('red');
+    
+    if(s >= 800) {
+      logo.style.display = 'block';
+      title.style.display = 'block';
+      subtitle.style.display = 'block';
+    }
+
+    pingEl.textContent = res.ping ? res.ping+' ms' : '-';
+    jitterEl.textContent = res.jitter ? res.jitter+' ms' : '-';
+    downEl.textContent = res.dl ? res.dl.toFixed(1)+' Mbps' : '-';
+    upEl.textContent = res.ul ? res.ul.toFixed(1)+' Mbps' : '-';
+    status.textContent = res.status;
+  };
+
+  st.onend = function(){
+    status.textContent = 'COMPLETE';
+    gauge.style.setProperty('--progress','0%');
+    gauge.classList.remove('red');
+    speed.textContent = '0';
+    logo.style.display = 'none';
+    title.style.display = 'none';
+    subtitle.style.display = 'none';
+    btn.classList.remove('running');
+    btn.textContent = 'TEST AGAIN';
+    btn.disabled = false;
+  };
+
+  st.start();
+};
+
+function resetUI(){
+  gauge.style.setProperty('--progress','0%');
+  gauge.classList.remove('red');
+  speed.textContent = '0';
+  status.textContent = 'READY';
+  pingEl.textContent = '-';
+  jitterEl.textContent = '-';
+  downEl.textContent = '-';
+  upEl.textContent = '-';
+  btn.classList.remove('running');
+  btn.textContent = 'BEGIN TEST';
+  btn.disabled = false;
+}
+</script>
+</body>
+</html>
